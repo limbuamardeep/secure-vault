@@ -2,7 +2,7 @@
 
 A password-manager backend built with Flask. Users can register, log in with JWT authentication, and protect their vault data with a per-user encryption key.
 
-> **Status:** Authentication, password recovery, password changes, per-user key wrapping, JWT-protected password-entry CRUD, and URL phishing screening are implemented.
+> **Status:** Authentication, password recovery, password changes, per-user key wrapping, JWT-protected password-entry CRUD, and URL phishing screening are implemented. An admin area with role-based access is in progress.
 
 ## Features implemented so far
 
@@ -22,6 +22,8 @@ A password-manager backend built with Flask. Users can register, log in with JWT
 - ML-based phishing screening for URLs submitted with new entries
 - Trusted-domain allowlisting, suspicious-URL confirmation, and audit/phishing logs
 - Database migrations with Flask-Migrate / Alembic
+- CORS enabled for the local frontend dev server (`http://localhost:5173`)
+- `admin_required` decorator that restricts routes to users with the `admin` role
 - Health-check endpoint
 - Pytest coverage for cryptography, phishing features, and authentication/recovery flows
 
@@ -33,7 +35,8 @@ A password-manager backend built with Flask. Users can register, log in with JWT
 | ORM | Flask-SQLAlchemy / SQLAlchemy 2.1 |
 | Migrations | Flask-Migrate (Alembic) |
 | Auth | Flask-JWT-Extended |
-| Phishing detection | pandas, scikit-learn, and joblib |
+| CORS | Flask-CORS |
+| Phishing detection | pandas, scikit-learn (logistic regression + random forest), and joblib |
 | Database | SQLite by default, PostgreSQL supported through `psycopg` |
 | Config | python-dotenv |
 
@@ -52,10 +55,12 @@ secure-vault/
     │   ├── models.py          # User, PasswordEntry, AuditLog, PhishingLog
     │   ├── crypto.py          # Key derivation, AES-GCM, and recovery keys
     │   ├── keycache.py        # Short-lived session data-key cache
+    │   ├── auth_utils.py      # admin_required role-check decorator
     │   ├── phishing/          # URL feature extraction and model prediction
     │   └── routes/
     │           ├── auth.py        # /auth blueprint
-    │           └── vault.py       # JWT-protected /vault blueprint
+    │           ├── vault.py       # JWT-protected /vault blueprint
+    │           └── admin.py       # /admin blueprint (in progress)
     ├── data/                  # Optional trusted-domain list
     └── ml/                    # Trained model and training/evaluation scripts
     └── migrations/            # Alembic migration history
@@ -112,6 +117,8 @@ flask run
 ```
 
 The API is served at `http://127.0.0.1:5000`.
+
+Cross-origin requests are accepted only from `http://localhost:5173` (the default Vite dev server). To allow a different frontend origin, change the `CORS(...)` call in `backend/app/__init__.py`.
 
 ## API reference
 
@@ -311,6 +318,48 @@ curl -X POST localhost:5000/vault \
 curl localhost:5000/vault -H "Authorization: Bearer $TOKEN"
 ```
 
+## Phishing model
+
+URLs are scored by two stacked models:
+
+1. **Logistic regression** on character 3–5-gram TF-IDF of the URL produces an `ngram_score`.
+2. **Random forest** (200 trees, max depth 20, balanced class weights) combines `ngram_score` with hand-crafted URL features from `app/phishing`.
+
+The decision threshold is chosen from out-of-fold scores so that about 2% of legitimate training URLs are flagged (target FPR 2%). The saved model's threshold is **0.678**.
+
+### Training data
+
+`data/urls_combined.csv` (built by `ml/import_datasets.py`): 740,741 unique URLs (527,722 legit, 213,019 phishing).
+
+| Source | Rows |
+|--------|------|
+| Kaggle phishing URL dataset | 507,195 |
+| PhiUSIIL (UCI), scheme and `www.` stripped | 233,546 |
+
+Train and test are split 80/20 by registered domain (`GroupShuffleSplit`), so no domain appears on both sides. Out-of-fold scores use `GroupKFold` for the same reason.
+
+### Results on unseen data
+
+Measured with `ml/evaluate.py` against the saved `ml/model.joblib` (December 2026):
+
+| Test set | Rows | Result |
+|----------|------|--------|
+| Fresh OpenPhish feed (`data/fresh_openphish.csv`), kept out of training | 300 phishing | **88.3%** caught |
+| Tranco/top-1m domains not seen in training (random sample of 50,000) | 46,949 legit | **86.8%** correctly allowed (13.2% false positives) |
+
+The false positive rate on unseen popular domains is well above the 2% target. The top-1m list contains bare domains with no path, unlike the training data, and those domains are not covered by the trusted-domain allowlist (`data/trusted_domains.txt`) the API checks first. That is why the vault asks the user to confirm a suspicious URL instead of rejecting it outright.
+
+### Reproducing
+
+Run from `backend/`:
+
+```bash
+python ml/import_datasets.py                 # build the training and OpenPhish files
+python ml/train.py                           # train, print held-out metrics, save ml/model.joblib
+python ml/evaluate.py data/fresh_openphish.csv
+python ml/evaluate.py other.csv --exclude-seen --train-data data/urls_combined.csv
+```
+
 ## Data model
 
 **users**
@@ -370,5 +419,5 @@ Records URL-screening verdicts and model probabilities.
 
 - [x] CRUD endpoints for password entries (JWT-protected, scoped to the owner)
 - [x] Use the per-user data key to encrypt and decrypt `password_enc`
-- [ ] Role-based access control
+- [ ] Role-based access control (`admin_required` decorator done; `/admin` endpoints in progress)
 - [ ] Frontend
