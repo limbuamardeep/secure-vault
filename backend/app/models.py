@@ -35,3 +35,23 @@ class PasswordEntry(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     owner = db.relationship("User", back_populates="entries")
     __table_args__ = (db.UniqueConstraint("user_id", "url", name="uq_user_url"),)
+
+
+class AuditLog(db.Model):
+    __tablename__ = "audit_logs"
+    id = db.Column(db.Integer, primary_key=True)
+    ts = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    action = db.Column(db.String(50), nullable=False)
+    detail = db.Column(db.Text)
+
+
+class PhishingLog(db.Model):
+    __tablename__ = "phising_logs"
+    id = db.Column(db.Integer, primary_key=True)
+    ts = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    url = db.Column(db.Text, nullable=False)
+    verdict = db.Column(db.String(), nullable=False)
+    probability = db.Column(db.Float)
+    notes = db.Column(db.Text)

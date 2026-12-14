@@ -2,7 +2,7 @@
 
 A password-manager backend built with Flask. Users can register, log in with JWT authentication, and protect their vault data with a per-user encryption key.
 
-> **Status:** Authentication, password recovery, password changes, per-user key wrapping, and JWT-protected password-entry CRUD are implemented.
+> **Status:** Authentication, password recovery, password changes, per-user key wrapping, JWT-protected password-entry CRUD, and URL phishing screening are implemented.
 
 ## Features implemented so far
 
@@ -19,9 +19,11 @@ A password-manager backend built with Flask. Users can register, log in with JWT
 - Password-entry listing, creation, reveal, editing, and deletion
 - AES-GCM encryption for stored password values
 - Entries scoped to the authenticated user's JWT identity
+- ML-based phishing screening for URLs submitted with new entries
+- Trusted-domain allowlisting, suspicious-URL confirmation, and audit/phishing logs
 - Database migrations with Flask-Migrate / Alembic
 - Health-check endpoint
-- Pytest coverage for cryptography and authentication/recovery flows
+- Pytest coverage for cryptography, phishing features, and authentication/recovery flows
 
 ## Tech stack
 
@@ -31,6 +33,7 @@ A password-manager backend built with Flask. Users can register, log in with JWT
 | ORM | Flask-SQLAlchemy / SQLAlchemy 2.1 |
 | Migrations | Flask-Migrate (Alembic) |
 | Auth | Flask-JWT-Extended |
+| Phishing detection | pandas, scikit-learn, and joblib |
 | Database | SQLite by default, PostgreSQL supported through `psycopg` |
 | Config | python-dotenv |
 
@@ -46,12 +49,15 @@ secure-vault/
     ├── app/
     │   ├── __init__.py        # App factory, health route
     │   ├── extensions.py      # db, migrate, jwt instances
-    │   ├── models.py          # User, PasswordEntry
+    │   ├── models.py          # User, PasswordEntry, AuditLog, PhishingLog
     │   ├── crypto.py          # Key derivation, AES-GCM, and recovery keys
-    │   └── keycache.py        # Short-lived session data-key cache
+    │   ├── keycache.py        # Short-lived session data-key cache
+    │   ├── phishing/          # URL feature extraction and model prediction
     │   └── routes/
     │           ├── auth.py        # /auth blueprint
     │           └── vault.py       # JWT-protected /vault blueprint
+    ├── data/                  # Optional trusted-domain list
+    └── ml/                    # Trained model and training/evaluation scripts
     └── migrations/            # Alembic migration history
 ```
 
@@ -221,12 +227,27 @@ Request:
 
 `category` may be `Email`, `Development`, `Entertainment`, `Finance`, `Security`, `System`, or `Other`. It defaults to `Other`.
 
+The submitted URL is screened before the entry is saved. High-confidence phishing URLs are blocked. Suspicious URLs return `422` and are not saved unless the request is repeated with `"confirm": true`; blocked URLs cannot be overridden. Screening results and password-creation or blocked-URL audit events are recorded.
+
+To confirm a suspicious URL:
+```json
+{
+  "title": "Example Account",
+  "username": "ada",
+  "password": "entry-secret",
+  "url": "https://example.com",
+  "category": "Security",
+  "confirm": true
+}
+```
+
 | Status | Meaning |
 |--------|---------|
-| 200 | Returns the created entry metadata |
+| 201 | Returns the created entry metadata |
 | 400 | Missing fields or invalid category |
 | 401 | Missing, invalid or expired token, or no cached data key |
 | 409 | The user already has an entry for that URL |
+| 422 | URL is suspicious and needs confirmation, or is blocked as high-confidence phishing |
 
 ### `POST /vault/<entry_id>/reveal`
 Requires authentication. Decrypts and returns the password for an entry owned by the user.
@@ -318,6 +339,32 @@ curl localhost:5000/vault -H "Authorization: Bearer $TOKEN"
 | category | String(50) | Defaults to `Other` |
 | favorite | Boolean | Defaults to `False` |
 | created_at | DateTime | UTC |
+
+**audit_logs**
+
+Records password-creation and blocked-URL events.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| id | Integer | Primary key |
+| ts | DateTime | UTC timestamp |
+| user_id | Integer | Nullable FK to `users.id`; set to null when the user is deleted |
+| action | String(50) | Event action |
+| detail | Text | Optional event details |
+
+**phising_logs** (table name as defined in the current schema)
+
+Records URL-screening verdicts and model probabilities.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| id | Integer | Primary key |
+| ts | DateTime | UTC timestamp |
+| user_id | Integer | Nullable FK to `users.id`; set to null when the user is deleted |
+| url | Text | Screened URL |
+| verdict | String | `allowed`, `warned`, or `blocked` |
+| probability | Float | Model phishing probability |
+| notes | Text | Screening reason, if any |
 
 ## Roadmap
 

@@ -6,7 +6,8 @@ from sqlalchemy.exc import IntegrityError
 from ..crypto import decrypt, encrypt
 from ..extensions import db
 from ..keycache import current_data_Key
-from ..models import PasswordEntry
+from ..models import AuditLog, PasswordEntry, PhishingLog
+from ..phishing.predict import check_url
 
 bp = Blueprint("vault", __name__, url_prefix="/vault")
 
@@ -19,6 +20,52 @@ CATEGORIES = {
     "System",
     "Other",
 }
+
+
+def screen_urls(user_id: int, url: str, confirmed: bool):
+    result = check_url(url)
+    db.session.add(
+        PhishingLog(
+            user_id=user_id,
+            url=url[:500],
+            verdict=(
+                "blocked"
+                if result["level"] == "block"
+                else ("warned" if result["level"] == "warn" else "allowed")
+            ),
+            probability=result["probability"],
+            notes=result["reason"],
+        )
+    )
+    if result["level"] == "block":
+        db.session.add(
+            AuditLog(
+                user_id=user_id,
+                action="add_password_blocked",
+                detail=f"URL={url[:500]}",
+            )
+        )
+        db.session.commit()
+        return (
+            jsonify(
+                error="This url looks like a phishing site and was not saved",
+                level="block",
+                probability=result["probability"],
+            ),
+            422,
+        )
+
+    if result["level"] == "warn" and not confirmed:
+        db.session.commit()
+        return (
+            jsonify(
+                error="This url looks like a suspicious. Send confirm=true to save it anyway",
+                level="warn",
+                probability=result["probability"],
+            ),
+            422,
+        )
+    return None
 
 
 def entry_to_dict(e: PasswordEntry) -> dict:
@@ -68,6 +115,11 @@ def add_entry():
     category = data.get("category", "Other")
     if category not in CATEGORIES:
         return jsonify(error="Invalid category"), 400
+    user_id = int(get_jwt_identity())
+    url = data["url"].strip()
+    stop = screen_urls(user_id, url, bool(data.get("confirm")))
+    if stop:
+        return stop
     entry = PasswordEntry(
         user_id=int(get_jwt_identity()),
         title=data["title"].strip(),
@@ -80,8 +132,17 @@ def add_entry():
     try:
         db.session.commit()
     except IntegrityError:
+        db.session.rollback()
         return jsonify(error="You already saved entry for this URL"), 409
-    return jsonify(entry_to_dict(entry)), 200
+    db.session.add(
+        AuditLog(
+            user_id=user_id,
+            action="add_password",
+            detail=f"id={entry.id} url={entry.url[:500]}",
+        )
+    )
+    db.session.commit()
+    return jsonify(entry_to_dict(entry)), 201
 
 
 @bp.post("/<int:entry_id>/reveal")
@@ -96,7 +157,10 @@ def reveal(entry_id):
     try:
         password = decrypt(key, entry.password_enc).decode()
     except InvalidTag:
-        return jsonify(error="Entry could not be decrypted (data may be corrupted)"), 500
+        return (
+            jsonify(error="Entry could not be decrypted (data may be corrupted)"),
+            500,
+        )
     return jsonify(password=password)
 
 
