@@ -2,7 +2,7 @@
 
 A password-manager backend built with Flask. Users can register, log in with JWT authentication, and protect their vault data with a per-user encryption key.
 
-> **Status:** Authentication, password recovery, password changes, per-user key wrapping, JWT-protected password-entry CRUD, and URL phishing screening are implemented. An admin area with role-based access is in progress.
+> **Status:** Authentication, password recovery, password changes, per-user key wrapping, JWT-protected password-entry CRUD, URL phishing screening, and role-protected admin endpoints are implemented.
 
 ## Features implemented so far
 
@@ -24,8 +24,9 @@ A password-manager backend built with Flask. Users can register, log in with JWT
 - Database migrations with Flask-Migrate / Alembic
 - CORS enabled for the local frontend dev server (`http://localhost:5173`)
 - `admin_required` decorator that restricts routes to users with the `admin` role
+- Admin-only user summary and phishing-log endpoints
 - Health-check endpoint
-- Pytest coverage for cryptography, phishing features, and authentication/recovery flows
+- Pytest coverage for cryptography, phishing features, authentication/recovery, and admin-route access
 
 ## Tech stack
 
@@ -60,7 +61,7 @@ secure-vault/
     │   └── routes/
     │           ├── auth.py        # /auth blueprint
     │           ├── vault.py       # JWT-protected /vault blueprint
-    │           └── admin.py       # /admin blueprint (in progress)
+    │           └── admin.py       # role-protected /admin blueprint
     ├── data/                  # Optional trusted-domain list
     └── ml/                    # Trained model and training/evaluation scripts
     └── migrations/            # Alembic migration history
@@ -209,6 +210,37 @@ Request:
 |--------|---------|
 | 200 | Password reset |
 | 400 | Invalid email/recovery key or new password is too short |
+
+### `GET /admin/users`
+Requires an access token for a user whose role is `admin`. Returns a JSON array of users with their password-entry counts. This endpoint is not paginated.
+
+Each user object contains `id`, `email`, `name`, `role`, `created_at` (ISO 8601 string or `null`), and `entries`.
+
+| Status | Meaning |
+|--------|---------|
+| 200 | Returns the user list |
+| 401 | Missing, invalid or expired token |
+| 403 | Authenticated user is not an admin |
+
+### `GET /admin/logs`
+Requires an access token for a user whose role is `admin`. Returns phishing-screening logs, newest first. An optional `verdict` query parameter filters by exact verdict. `limit` defaults to `50` and is capped at `200` (minimum `1`); `offset` defaults to `0` and cannot be negative. No matching logs returns an empty array.
+
+Each log object contains `id`, `ts` (ISO 8601 timestamp), `user` (email or `null`), `url`, `verdict`, `probability`, and `notes`.
+
+| Status | Meaning |
+|--------|---------|
+| 200 | Returns the matching phishing logs |
+| 401 | Missing, invalid or expired token |
+| 403 | Authenticated user is not an admin |
+
+Example requests (use an access token belonging to an admin):
+```bash
+curl localhost:5000/admin/users \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
+curl "localhost:5000/admin/logs?verdict=blocked&limit=50&offset=0" \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+```
 
 ### `GET /vault`
 Requires authentication. Returns password entries owned by the authenticated user, ordered by newest first.
@@ -419,5 +451,5 @@ Records URL-screening verdicts and model probabilities.
 
 - [x] CRUD endpoints for password entries (JWT-protected, scoped to the owner)
 - [x] Use the per-user data key to encrypt and decrypt `password_enc`
-- [ ] Role-based access control (`admin_required` decorator done; `/admin` endpoints in progress)
+- [x] Role-based access control for `/admin/users` and `/admin/logs`
 - [ ] Frontend
