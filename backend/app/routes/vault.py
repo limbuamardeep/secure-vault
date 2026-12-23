@@ -1,3 +1,5 @@
+from urllib.parse import urlparse
+
 from cryptography.exceptions import InvalidTag
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
@@ -20,6 +22,12 @@ CATEGORIES = {
     "System",
     "Other",
 }
+
+
+def origin_of(url: str):
+    p = urlparse(url if "://" in url else "https://" + url)
+    port = p.port or (443 if p.scheme == "https" else 80)
+    return (p.scheme, (p.hostname or "").lower(), port)
 
 
 def screen_urls(user_id: int, url: str, confirmed: bool):
@@ -145,6 +153,31 @@ def add_entry():
     return jsonify(entry_to_dict(entry)), 201
 
 
+@bp.post("/lookup")
+@jwt_required()
+def lookup():
+    page_url = ((request.get_json(silent=True) or {}).get("url") or "").strip()
+    if not page_url:
+        return jsonify(error="Missing: url"), 400
+
+    target = origin_of(page_url)
+    entries = (
+        db.session.execute(
+            db.select(PasswordEntry).filter_by(user_id=int(get_jwt_identity()))
+        )
+        .scalars()
+        .all()
+    )
+
+    return jsonify(
+        [
+            {"id": e.id, "title": e.title, "username": e.username}
+            for e in entries
+            if origin_of(e.url) == target
+        ]
+    )
+
+
 @bp.post("/<int:entry_id>/reveal")
 @jwt_required()
 def reveal(entry_id):
@@ -156,6 +189,14 @@ def reveal(entry_id):
         return jsonify(error="Not found"), 409
     try:
         password = decrypt(key, entry.password_enc).decode()
+        db.session.add(
+            AuditLog(
+                user_id=int(get_jwt_identity()),
+                action="reveal_password",
+                detail=f"id={entry_id}",
+            )
+        )
+        db.session.commit()
     except InvalidTag:
         return (
             jsonify(error="Entry could not be decrypted (data may be corrupted)"),
