@@ -51,18 +51,16 @@ A full-stack password manager with a Next.js frontend and a Flask backend. Users
 
 ```
 secure-vault/
-├── app/
-│   ├── admin/page.tsx          # Workspace users and URL scan logs
-│   ├── url-checker/page.tsx    # URL safety checker
-│   ├── vault/page.tsx          # Password vault
-│   ├── globals.css             # Shared application and auth styles
-│   ├── layout.tsx              # Root layout and session provider
-│   └── page.tsx                # Sign in, signup, and recovery
-├── components/                 # Shared navigation, session, and page components
-├── lib/                        # API client and frontend types
-├── package.json
-├── requirements.txt
+├── frontend/
+│   ├── app/                    # Next.js routes, layout, and global styles
+│   ├── components/             # Shared navigation, session, and page components
+│   ├── lib/                    # API client and frontend types
+│   ├── package.json
+│   ├── pnpm-lock.yaml
+│   └── next.config.ts
 └── backend/
+    ├── requirements.txt
+    ├── pytest.ini
     ├── config.py              # Config class, reads environment variables
     ├── .env.example           # Template for required env vars
     ├── .flaskenv              # FLASK_APP / FLASK_DEBUG
@@ -79,7 +77,7 @@ secure-vault/
     │           ├── vault.py       # JWT-protected /vault blueprint
     │           └── admin.py       # role-protected /admin blueprint
     ├── data/                  # Optional trusted-domain list
-    └── ml/                    # Trained model and training/evaluation scripts
+    ├── ml/                    # Trained model and training/evaluation scripts
     └── migrations/            # Alembic migration history
 ```
 
@@ -93,13 +91,10 @@ secure-vault/
 ### Setup
 
 ```bash
-# from the repository root
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-cd backend
-cp .env.example .env
+python -m venv backend/.venv
+source backend/.venv/bin/activate
+pip install -r backend/requirements.txt
+cp backend/.env.example backend/.env
 ```
 
 Edit `backend/.env`:
@@ -149,14 +144,30 @@ Sign in with the same email and password. If you forget the password, reset it t
 
 ### Start the Next.js frontend
 
-In a separate terminal from the repository root:
+In a separate terminal:
 
 ```bash
+cd frontend
 pnpm install
 pnpm dev
 ```
 
 Open `http://localhost:3000`. The frontend connects to `http://127.0.0.1:5000` by default; set `NEXT_PUBLIC_API_URL` before starting Next.js if the API is hosted elsewhere.
+
+### Deployment
+
+Deploy the frontend and API as separate services by setting the deployment root to
+`frontend/` for the Next.js app and `backend/` for the Flask API. Build and start
+the frontend with `pnpm build` and `pnpm start`; install the API dependencies from
+`requirements.txt` and run Flask from `backend/`. Set `NEXT_PUBLIC_API_URL` to
+the deployed API URL when building the frontend, and configure the API's CORS
+origins to include the deployed frontend URL.
+
+Run backend tests from `backend/` with:
+
+```bash
+pytest
+```
 
 ## API reference
 
