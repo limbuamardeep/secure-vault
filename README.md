@@ -28,7 +28,7 @@ A full-stack password manager with a Next.js frontend and a Flask backend. Users
 - ML-based phishing screening for URLs submitted with new entries
 - Trusted-domain allowlisting, suspicious-URL confirmation, and audit/phishing logs
 - Database migrations with Flask-Migrate / Alembic
-- CORS enabled for local frontend dev servers (`http://localhost:3000` and `http://localhost:5173`)
+- CORS enabled for local frontend dev servers and the deployed frontend domains
 - `admin_required` decorator that restricts routes to users with the `admin` role
 - Admin-only user summary and phishing-log endpoints
 - Health-check endpoint
@@ -130,10 +130,11 @@ flask run
 
 The API is served at `http://127.0.0.1:5000`.
 
-Cross-origin requests are accepted from `http://localhost:3000` and
-`http://localhost:5173` by default. To allow the deployed frontend, set
-`CORS_ORIGINS` on the backend to its exact origin (for example,
-`https://your-app.vercel.app`). Multiple origins can be comma-separated.
+Cross-origin requests are accepted from `http://localhost:3000`,
+`http://localhost:5173`, `https://securevault.amardeeplimbu.com.np`, and
+`https://secure-vault-orpin.vercel.app` by default. To allow another frontend,
+add its exact origin to `CORS_ORIGINS` on the backend. Multiple origins can be
+comma-separated.
 
 ### Set up an admin account
 
@@ -163,8 +164,8 @@ Deploy the frontend and API as separate services by setting the deployment root 
 `frontend/` for the Next.js app and `backend/` for the Flask API. Build and start
 the frontend with `pnpm build` and `pnpm start`; install the API dependencies from
 `requirements.txt` and run Flask from `backend/`. Set `NEXT_PUBLIC_API_URL` to
-the deployed API URL when building the frontend. Set `CORS_ORIGINS` in the
-backend service to the deployed frontend origin.
+the deployed API URL when building the frontend. Add any frontend origins not
+listed above to `CORS_ORIGINS` in the backend service.
 
 Run backend tests from `backend/` with:
 
