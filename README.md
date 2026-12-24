@@ -131,6 +131,16 @@ The API is served at `http://127.0.0.1:5000`.
 
 Cross-origin requests are accepted from `http://localhost:3000` (the Next.js frontend) and `http://localhost:5173` (the previous Vite origin). To allow a different frontend origin, change the `CORS(...)` call in `backend/app/__init__.py`.
 
+### Set up an admin account
+
+There are no default admin credentials. First create an account through the frontend, then promote that account from the `backend` directory:
+
+```bash
+flask make-admin you@example.com
+```
+
+Sign in with the same email and password. If you forget the password, reset it through the frontend using the recovery key saved when you registered.
+
 ### Start the Next.js frontend
 
 In a separate terminal from the repository root:
