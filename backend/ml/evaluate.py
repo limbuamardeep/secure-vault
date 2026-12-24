@@ -27,7 +27,7 @@ parser.add_argument(
     default="1",
     help="value in the label column that means phishing (e.g. 1, bad, phishing)",
 )
-parser.add_argument("--model", default="ml/model.joblib")
+parser.add_argument("--model", default="ml/model-16.joblib")
 parser.add_argument(
     "--exclude-seen",
     action="store_true",

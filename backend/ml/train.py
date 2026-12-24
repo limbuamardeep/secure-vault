@@ -24,7 +24,7 @@ TARGET_FPR = 0.02  # wrongly flag at most about 2% of legit URLs
 
 def make_forest():
     return RandomForestClassifier(
-        n_estimators=200,  # number of trees
+        n_estimators=16,  # number of trees
         max_depth=20,  # limit how deep each tree can grow
         class_weight="balanced_subsample",  # handle uneven legit/phishing counts
         n_jobs=1,  # use one CPU core
@@ -51,7 +51,7 @@ def report(name, y_true, predictions):
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--data", default="data/urls_combined.csv", help="CSV with url,label columns")
-parser.add_argument("--out", default="ml/model.joblib", help="where to save the model")
+parser.add_argument("--out", default="ml/model-16.joblib", help="where to save the model")
 args = parser.parse_args()
 
 # load data and drop duplicates and na

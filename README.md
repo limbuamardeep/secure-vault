@@ -130,7 +130,10 @@ flask run
 
 The API is served at `http://127.0.0.1:5000`.
 
-Cross-origin requests are accepted from `http://localhost:3000` (the Next.js frontend) and `http://localhost:5173` (the previous Vite origin). To allow a different frontend origin, change the `CORS(...)` call in `backend/app/__init__.py`.
+Cross-origin requests are accepted from `http://localhost:3000` and
+`http://localhost:5173` by default. To allow the deployed frontend, set
+`CORS_ORIGINS` on the backend to its exact origin (for example,
+`https://your-app.vercel.app`). Multiple origins can be comma-separated.
 
 ### Set up an admin account
 
@@ -160,8 +163,8 @@ Deploy the frontend and API as separate services by setting the deployment root 
 `frontend/` for the Next.js app and `backend/` for the Flask API. Build and start
 the frontend with `pnpm build` and `pnpm start`; install the API dependencies from
 `requirements.txt` and run Flask from `backend/`. Set `NEXT_PUBLIC_API_URL` to
-the deployed API URL when building the frontend, and configure the API's CORS
-origins to include the deployed frontend URL.
+the deployed API URL when building the frontend. Set `CORS_ORIGINS` in the
+backend service to the deployed frontend origin.
 
 Run backend tests from `backend/` with:
 
@@ -414,12 +417,21 @@ curl localhost:5000/vault -H "Authorization: Bearer $TOKEN"
 
 ## Phishing model
 
+The API loads `ml/model-16.joblib` by default. Set `PHISHING_MODEL_PATH` in the
+backend environment to select another model, such as `ml/model.joblib` for the
+original full-size model. Relative paths are resolved from `backend/`.
+
 URLs are scored by two stacked models:
 
 1. **Logistic regression** on character 3–5-gram TF-IDF of the URL produces an `ngram_score`.
-2. **Random forest** (200 trees, max depth 20, balanced class weights) combines `ngram_score` with hand-crafted URL features from `app/phishing`.
+2. **Random forest** (16 trees, max depth 20, balanced class weights) combines `ngram_score` with hand-crafted URL features from `app/phishing`.
 
-The decision threshold is chosen from out-of-fold scores so that about 2% of legitimate training URLs are flagged (target FPR 2%). The saved model's threshold is **0.678**.
+The decision threshold is chosen from out-of-fold scores so that about 2% of legitimate training URLs are flagged (target FPR 2%). The current 16-tree model's threshold is **0.685**; its measured held-out false-positive rate was **6.1%**. The original full-size model's threshold is **0.678**.
+
+### Full-size model baseline
+
+The results below are from the original full-size model (`ml/model.joblib`), not
+the current 16-tree default.
 
 ### Training data
 
@@ -449,8 +461,8 @@ Run from `backend/`:
 
 ```bash
 python ml/import_datasets.py                 # build the training and OpenPhish files
-python ml/train.py                           # train, print held-out metrics, save ml/model.joblib
-python ml/evaluate.py data/fresh_openphish.csv
+python ml/train.py                           # train 16 trees; save ml/model-16.joblib
+python ml/evaluate.py data/fresh_openphish.csv # evaluate the default 16-tree model
 python ml/evaluate.py other.csv --exclude-seen --train-data data/urls_combined.csv
 ```
 

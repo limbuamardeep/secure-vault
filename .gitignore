@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 .env
+frontend/.env.local
 *.db
 instance/
 node_modules/

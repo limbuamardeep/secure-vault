@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -7,7 +8,15 @@ import pandas as pd
 from . import _extrct, extract_features, ngram_text, normalize
 
 BASE = Path(__file__).resolve().parents[2]
-DEFAULT_THRESHOLD = 0.678
+configured_model_path = Path(
+    os.getenv("PHISHING_MODEL_PATH", "ml/model-16.joblib")
+)
+MODEL_PATH = (
+    configured_model_path
+    if configured_model_path.is_absolute()
+    else BASE / configured_model_path
+)
+DEFAULT_THRESHOLD = 0.685
 BLOCK_THRESHOLD = 0.9
 _model = _columns = _vec = _lr = _trusted = None
 _threshold = DEFAULT_THRESHOLD
@@ -17,7 +26,7 @@ def load():
     global _model, _columns, _vec, _lr, _trusted, _threshold
     if _model is not None:
         return
-    bundle = joblib.load(BASE / "ml" / "model.joblib")
+    bundle = joblib.load(MODEL_PATH)
     _model = bundle["model"]
     _columns = bundle["columns"]
     _vec = bundle["vec"]

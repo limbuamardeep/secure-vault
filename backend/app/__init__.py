@@ -18,7 +18,14 @@ def create_app():
     app.register_blueprint(vault_bp)
     app.register_blueprint(admin_bp)
     cli.register(app)
-    CORS(app, origins=["http://localhost:3000", "http://localhost:5173"])
+    CORS(
+        app,
+        origins=[
+            "http://localhost:3000",
+            "http://localhost:5173",
+            *app.config["CORS_ORIGINS"],
+        ],
+    )
 
     jwt.init_app(app)
 
