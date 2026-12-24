@@ -109,6 +109,57 @@ def list_entries():
     return jsonify([entry_to_dict(e) for e in rows])
 
 
+@bp.post("/check-url")
+@jwt_required()
+def check_url_route():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Enter a valid HTTP or HTTPS URL"), 400
+    supplied_url = data.get("url")
+    if not isinstance(supplied_url, str):
+        return jsonify(error="Enter a valid HTTP or HTTPS URL"), 400
+    url = supplied_url.strip()
+    if not url or len(url) > 2048:
+        return jsonify(error="Enter a URL up to 2048 characters long"), 400
+
+    try:
+        parsed = urlparse(url if "://" in url else "https://" + url)
+        valid_url = (
+            parsed.scheme in {"http", "https"}
+            and bool(parsed.hostname)
+            and not any(character.isspace() for character in url)
+        )
+        parsed.port
+    except ValueError:
+        valid_url = False
+    if not valid_url:
+        return jsonify(error="Enter a valid HTTP or HTTPS URL"), 400
+
+    result = check_url(url)
+    verdict = (
+        "blocked"
+        if result["level"] == "block"
+        else ("warned" if result["level"] == "warn" else "allowed")
+    )
+    db.session.add(
+        PhishingLog(
+            user_id=int(get_jwt_identity()),
+            url=url[:500],
+            verdict=verdict,
+            probability=result["probability"],
+            notes=result["reason"],
+        )
+    )
+    db.session.commit()
+    return jsonify(
+        url=url,
+        level=result["level"],
+        phishing=result["phishing"],
+        probability=result["probability"],
+        reason=result["reason"],
+    )
+
+
 @bp.post("")
 @jwt_required()
 def add_entry():

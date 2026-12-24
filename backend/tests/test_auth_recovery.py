@@ -41,6 +41,16 @@ def auth(token):
     return {"Authorization": f"Bearer {token}"}
 
 
+def test_me_includes_user_role(client):
+    signup(client)
+    token = login(client).get_json()["access_token"]
+
+    response = client.get("/auth/me", headers=auth(token))
+
+    assert response.status_code == 200
+    assert response.get_json()["role"] == "user"
+
+
 # ---- change password ----
 def test_change_password_success(client):
     signup(client)

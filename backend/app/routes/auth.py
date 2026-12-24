@@ -77,7 +77,12 @@ def me():
     user = db.session.get(User, int(get_jwt_identity()))
     if user is None:
         return jsonify(error="User not found"), 404
-    return jsonify(id=user.id, email=user.email, first_name=user.first_name)
+    return jsonify(
+        id=user.id,
+        email=user.email,
+        first_name=user.first_name,
+        role=user.role,
+    )
 
 
 @bp.post("/logout")
