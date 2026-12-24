@@ -98,7 +98,7 @@ export default function Home() {
           <p className="story-copy">A little more peace of mind, every time you sign in. Keep your passwords organized, private, and always within reach.</p>
           <div className="trust-card">
             <div className="trust-icon"><Icon name="shield" size={20} /></div>
-            <div><strong>Private by nature</strong><span>Your vault is encrypted before it ever leaves your device.</span></div>
+            <div><strong>Private by nature</strong><span>Passwords in your vault are encrypted on the server before they're stored.</span></div>
             <Icon name="check" size={18} />
           </div>
           <div className="auth-orbit orbit-one" /><div className="auth-orbit orbit-two" />

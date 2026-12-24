@@ -4,25 +4,9 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/components/SessionProvider";
 import { Icon } from "@/components/Icon";
+import { NewEntryDialog, type EntryForm } from "@/components/NewEntryDialog";
+import { VaultEntryList } from "@/components/VaultEntryList";
 import type { Entry, Notice } from "@/lib/types";
-
-const categories = [
-  "Email",
-  "Development",
-  "Entertainment",
-  "Finance",
-  "Security",
-  "System",
-  "Other",
-];
-
-function host(url: string) {
-  try {
-    return new URL(url.startsWith("http") ? url : `https://${url}`).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
 
 export function VaultPage() {
   const { token, logout } = useSession();
@@ -33,7 +17,7 @@ export function VaultPage() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<EntryForm>({
     title: "",
     username: "",
     password: "",
@@ -136,7 +120,7 @@ export function VaultPage() {
       <div className="page-heading">
         <div>
           <h1>Vault</h1>
-          <p>Every login, encrypted on this device before it reaches the server.</p>
+          <p>Login passwords are encrypted on the server before storage.</p>
         </div>
         <button className="primary-action" type="button" onClick={() => setShowForm(true)}>
           <Icon name="plus" size={17} /> New entry
@@ -152,40 +136,17 @@ export function VaultPage() {
         />
         <span>{visibleEntries.length} / {entries.length}</span>
       </div>
-      <div className="credential-list">
-        {loading ? (
-          <div className="table-message">Loading your vault…</div>
-        ) : visibleEntries.length ? visibleEntries.map((entry) => (
-          <article className="credential-row" key={entry.id}>
-            <span className="credential-monogram">{entry.title.charAt(0).toUpperCase()}</span>
-            <span className="credential-summary">
-              <strong>{entry.title}</strong>
-              <span>{entry.username} · {host(entry.url)}</span>
-            </span>
-            <span className="credential-secret">
-              {revealed[entry.id] || "••••••••••••"}
-            </span>
-            <div className="credential-actions">
-              <button type="button" aria-label={revealed[entry.id] ? "Hide password" : "Reveal password"} disabled={busyId === entry.id} onClick={() => reveal(entry)}>
-                <Icon name={revealed[entry.id] ? "eyeOff" : "eye"} size={17} />
-              </button>
-              <button type="button" aria-label={`Copy ${entry.title} password`} onClick={() => copyPassword(entry)}>
-                <Icon name="copy" size={16} />
-              </button>
-              <button type="button" aria-label={entry.favorite ? "Remove favorite" : "Add favorite"} onClick={() => toggleFavorite(entry)} className={entry.favorite ? "is-favorite" : ""}>
-                <span aria-hidden="true">{entry.favorite ? "★" : "☆"}</span>
-              </button>
-              <button type="button" aria-label={`More actions for ${entry.title}`} onClick={() => deleteEntry(entry)}>
-                <Icon name="more" size={17} />
-              </button>
-            </div>
-          </article>
-        )) : (
-          <div className="table-message">
-            {query ? "No entries match your search." : "Your vault is empty. Add your first login to get started."}
-          </div>
-        )}
-      </div>
+      <VaultEntryList
+        entries={visibleEntries}
+        loading={loading}
+        query={query}
+        revealed={revealed}
+        busyId={busyId}
+        onReveal={reveal}
+        onCopy={copyPassword}
+        onToggleFavorite={toggleFavorite}
+        onDelete={deleteEntry}
+      />
       {notice && (
         <div className={`inline-notice notice-${notice.kind}`} role="status">
           <span>{notice.message}</span>
@@ -193,25 +154,12 @@ export function VaultPage() {
         </div>
       )}
       {showForm && (
-        <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowForm(false); }}>
-          <section className="entry-dialog" role="dialog" aria-modal="true" aria-labelledby="entry-dialog-title">
-            <div className="dialog-heading">
-              <div><h2 id="entry-dialog-title">New vault entry</h2><p>Your password is encrypted before it is saved.</p></div>
-              <button type="button" className="dialog-close" onClick={() => setShowForm(false)} aria-label="Close">×</button>
-            </div>
-            <form className="entry-form" onSubmit={(event) => createEntry(event)}>
-              <label>Name<input required maxLength={100} autoFocus value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="e.g. GitHub" /></label>
-              <label>URL<input required maxLength={255} value={form.url} onChange={(event) => setForm({ ...form, url: event.target.value })} placeholder="https://example.com" /></label>
-              <label>Username<input required maxLength={100} value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder="you@example.com" /></label>
-              <label>Password<input required type="password" autoComplete="new-password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
-              <label>Category<select value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>{categories.map((category) => <option key={category}>{category}</option>)}</select></label>
-              <div className="dialog-actions">
-                <button type="button" className="secondary-action" onClick={() => setShowForm(false)}>Cancel</button>
-                <button type="submit" className="primary-action"><Icon name="lock" size={15} /> Save entry</button>
-              </div>
-            </form>
-          </section>
-        </div>
+        <NewEntryDialog
+          form={form}
+          onFormChange={(field, value) => setForm((current) => ({ ...current, [field]: value }))}
+          onClose={() => setShowForm(false)}
+          onSubmit={(event) => createEntry(event)}
+        />
       )}
     </section>
   );

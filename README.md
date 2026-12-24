@@ -1,6 +1,12 @@
 # Secure Vault
 
-A password-manager backend built with Flask. Users can register, log in with JWT authentication, and protect their vault data with a per-user encryption key.
+A full-stack password manager with a Next.js frontend and a Flask backend. Users can register, log in with JWT authentication, and protect their vault data with a per-user encryption key.
+
+## Screenshots
+
+| Sign in | Create account |
+|---------|---------------|
+| ![Secure Vault sign-in screen](screenshots/sign-in.png) | ![Secure Vault create-account screen](screenshots/sign-up.png) |
 
 > **Status:** Authentication, password recovery, password changes, per-user key wrapping, JWT-protected password-entry CRUD, URL phishing screening, and role-protected admin endpoints are implemented.
 
