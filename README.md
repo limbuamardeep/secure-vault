@@ -22,7 +22,7 @@ A password-manager backend built with Flask. Users can register, log in with JWT
 - ML-based phishing screening for URLs submitted with new entries
 - Trusted-domain allowlisting, suspicious-URL confirmation, and audit/phishing logs
 - Database migrations with Flask-Migrate / Alembic
-- CORS enabled for the local frontend dev server (`http://localhost:5173`)
+- CORS enabled for local frontend dev servers (`http://localhost:3000` and `http://localhost:5173`)
 - `admin_required` decorator that restricts routes to users with the `admin` role
 - Admin-only user summary and phishing-log endpoints
 - Health-check endpoint
@@ -45,6 +45,16 @@ A password-manager backend built with Flask. Users can register, log in with JWT
 
 ```
 secure-vault/
+├── app/
+│   ├── admin/page.tsx          # Workspace users and URL scan logs
+│   ├── url-checker/page.tsx    # URL safety checker
+│   ├── vault/page.tsx          # Password vault
+│   ├── globals.css             # Shared application and auth styles
+│   ├── layout.tsx              # Root layout and session provider
+│   └── page.tsx                # Sign in, signup, and recovery
+├── components/                 # Shared navigation, session, and page components
+├── lib/                        # API client and frontend types
+├── package.json
 ├── requirements.txt
 └── backend/
     ├── config.py              # Config class, reads environment variables
@@ -119,7 +129,18 @@ flask run
 
 The API is served at `http://127.0.0.1:5000`.
 
-Cross-origin requests are accepted only from `http://localhost:5173` (the default Vite dev server). To allow a different frontend origin, change the `CORS(...)` call in `backend/app/__init__.py`.
+Cross-origin requests are accepted from `http://localhost:3000` (the Next.js frontend) and `http://localhost:5173` (the previous Vite origin). To allow a different frontend origin, change the `CORS(...)` call in `backend/app/__init__.py`.
+
+### Start the Next.js frontend
+
+In a separate terminal from the repository root:
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Open `http://localhost:3000`. The frontend connects to `http://127.0.0.1:5000` by default; set `NEXT_PUBLIC_API_URL` before starting Next.js if the API is hosted elsewhere.
 
 ## API reference
 
@@ -165,7 +186,7 @@ Requires the header `Authorization: Bearer <access_token>`.
 
 | Status | Meaning |
 |--------|---------|
-| 200 | Returns `{ "id", "email", "first_name" }` |
+| 200 | Returns `{ "id", "email", "first_name", "role" }` |
 | 401 | Missing, invalid or expired token |
 | 404 | User no longer exists |
 
@@ -248,6 +269,20 @@ Requires authentication. Returns password entries owned by the authenticated use
 | Status | Meaning |
 |--------|---------|
 | 200 | Returns the user's entries |
+| 401 | Missing, invalid or expired token |
+
+### `POST /vault/check-url`
+Requires authentication. Checks a URL without opening it and records the result in the phishing scan log. URLs without a scheme are treated as HTTPS.
+
+Request:
+```json
+{ "url": "https://example.com/login" }
+```
+
+| Status | Meaning |
+|--------|---------|
+| 200 | Returns the verdict, probability, and screening reason |
+| 400 | Missing or invalid HTTP(S) URL |
 | 401 | Missing, invalid or expired token |
 
 ### `POST /vault`
@@ -452,4 +487,4 @@ Records URL-screening verdicts and model probabilities.
 - [x] CRUD endpoints for password entries (JWT-protected, scoped to the owner)
 - [x] Use the per-user data key to encrypt and decrypt `password_enc`
 - [x] Role-based access control for `/admin/users` and `/admin/logs`
-- [ ] Frontend
+- [x] Responsive Next.js password-vault frontend

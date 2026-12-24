@@ -5,4 +5,7 @@ __pycache__/
 *.db
 instance/
 node_modules/
+.next/
+tsconfig.tsbuildinfo
+package-lock.json
 data
