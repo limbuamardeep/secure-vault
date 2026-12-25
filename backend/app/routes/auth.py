@@ -85,6 +85,18 @@ def me():
     )
 
 
+@bp.post("/refresh")
+@jwt_required()
+def refresh():
+    # Move the data key to the new token, so the old one can no longer decrypt or refresh.
+    data_key = key_cache.pop(get_jwt()["jti"], None)
+    if data_key is None:
+        return jsonify(error="Session expired, please log in again"), 401
+    token = create_access_token(identity=get_jwt_identity())
+    key_cache[decode_token(token)["jti"]] = data_key
+    return jsonify(access_token=token)
+
+
 @bp.post("/logout")
 @jwt_required()
 def logout():
@@ -110,7 +122,7 @@ def recover():
             parse_recover_key(data.get("recovery_key", "")), user.recovery_wrapped_key
         )
     except (InvalidTag, ValueError):
-        return jsonify(error="Invalid email or password"), 400
+        return jsonify(error="Invalid email or recovery key"), 400
     salt = os.urandom(16)
     user.kdf_salt = salt
     user.wrapped_key = encrypt(derive_kek(new_pw, salt), data_key)

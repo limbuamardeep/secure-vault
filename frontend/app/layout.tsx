@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SessionProvider } from "@/components/SessionProvider";
+import { ToastProvider } from "@/components/ToastProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,7 +15,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body><SessionProvider>{children}</SessionProvider></body>
+      <body><ToastProvider><SessionProvider>{children}</SessionProvider></ToastProvider></body>
     </html>
   );
 }

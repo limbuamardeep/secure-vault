@@ -10,7 +10,7 @@ class Config:
     SECRET_KEY = os.getenv("SECRET_KEY")
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=15)
-    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL", "sqlite:///vault.db")
+    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL")
     CORS_ORIGINS = [
         "https://securevault.amardeeplimbu.com.np",
         "https://secure-vault-orpin.vercel.app",

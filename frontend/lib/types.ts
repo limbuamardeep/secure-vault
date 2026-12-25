@@ -34,6 +34,9 @@ export type ScanLog = {
   notes: string | null;
 };
 
+// The API reports "allow" when its phishing model is missing; never show that as safe.
+export const NOT_SCANNED = "model unavailable";
+
 export type Notice = {
   message: string;
   kind: "success" | "error" | "info";

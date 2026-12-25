@@ -23,7 +23,7 @@ export function SessionGate({
   }, [ready, token, user, authorized, router]);
 
   if (!ready || !token || !user || !authorized) {
-    return <main className="app-loading"><span className="loading-mark">SV</span></main>;
+    return <main className="grid min-h-screen place-items-center"><span className="grid size-9 place-items-center rounded-lg bg-brand font-bold text-on-brand">SV</span></main>;
   }
 
   return (

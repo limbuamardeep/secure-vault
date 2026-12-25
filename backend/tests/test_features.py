@@ -1,4 +1,5 @@
 from app.phishing import extract_features, registered_domains
+from app.phishing.predict import BASE, trusted_domain
 
 
 def test_extract_features_normalizes_url_without_scheme():
@@ -65,3 +66,11 @@ def test_registered_domains_extracts_domain_from_url():
 
 def test_registered_domains_handles_malformed_ipv6_url():
     assert registered_domains("http://[::1") == "%5b"
+
+def test_trusted_list_does_not_cover_pages_on_shared_hosts():
+    trusted = set((BASE / "data" / "trusted_domains.txt").read_text().split())
+
+    assert trusted_domain("https://github.com/login") in trusted
+    assert trusted_domain("https://www.bbc.co.uk") in trusted
+    assert trusted_domain("https://evil.github.io/login") not in trusted
+    assert trusted_domain("https://evil.vercel.app") not in trusted

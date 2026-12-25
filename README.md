@@ -39,12 +39,13 @@ A full-stack password manager with a Next.js frontend and a Flask backend. Users
 | Area | Library |
 |------|---------|
 | Web framework | Flask 3.1 |
+| Frontend | Next.js 15, React 19, and Tailwind CSS 4 |
 | ORM | Flask-SQLAlchemy / SQLAlchemy 2.1 |
 | Migrations | Flask-Migrate (Alembic) |
 | Auth | Flask-JWT-Extended |
 | CORS | Flask-CORS |
 | Phishing detection | pandas, scikit-learn (logistic regression + random forest), and joblib |
-| Database | SQLite by default, PostgreSQL supported through `psycopg` |
+| Database | PostgreSQL through `psycopg` |
 | Config | python-dotenv |
 
 ## Project structure
@@ -86,7 +87,7 @@ secure-vault/
 ### Prerequisites
 
 - Python 3.11+
-- (Optional) PostgreSQL, if you don't want to use SQLite
+- PostgreSQL, with an empty database for the app
 
 ### Setup
 
@@ -102,11 +103,10 @@ Edit `backend/.env`:
 ```env
 SECRET_KEY=<a-long-random-string>
 JWT_SECRET_KEY=<another-long-random-string>
-# Optional. Defaults to sqlite:///vault.db
 DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/secure_vault
 ```
 
-> `JWT_SECRET_KEY` is required for token signing. Set it separately from `SECRET_KEY`.
+> All three are required. Set `JWT_SECRET_KEY`, which signs tokens, separately from `SECRET_KEY`.
 
 Generate secure values with:
 
@@ -221,6 +221,14 @@ Requires the header `Authorization: Bearer <access_token>`.
 | 401 | Missing, invalid or expired token |
 | 404 | User no longer exists |
 
+### `POST /auth/refresh`
+Requires the header `Authorization: Bearer <access_token>`. Returns a new 15-minute token and moves the cached data key to it; the old token can no longer decrypt entries or be refreshed. The frontend calls this while the app is open and signs out after 15 minutes of inactivity.
+
+| Status | Meaning |
+|--------|---------|
+| 200 | Returns `{ "access_token": "<jwt>" }` |
+| 401 | Missing, invalid or expired token, or no cached data key |
+
 ### `POST /auth/logout`
 Requires the header `Authorization: Bearer <access_token>`. Removes the token's cached data key.
 
@@ -332,7 +340,7 @@ Request:
 
 `category` may be `Email`, `Development`, `Entertainment`, `Finance`, `Security`, `System`, or `Other`. It defaults to `Other`.
 
-The submitted URL is screened before the entry is saved. High-confidence phishing URLs are blocked. Suspicious URLs return `422` and are not saved unless the request is repeated with `"confirm": true`; blocked URLs cannot be overridden. Screening results and password-creation or blocked-URL audit events are recorded.
+The submitted URL is screened before the entry is saved. High-confidence phishing URLs are blocked. Suspicious URLs, and any URL when the phishing model is unavailable, return `422` and are not saved unless the request is repeated with `"confirm": true`; blocked URLs cannot be overridden. Screening results and password-creation or blocked-URL audit events are recorded.
 
 To confirm a suspicious URL:
 ```json
@@ -352,7 +360,7 @@ To confirm a suspicious URL:
 | 400 | Missing fields or invalid category |
 | 401 | Missing, invalid or expired token, or no cached data key |
 | 409 | The user already has an entry for that URL |
-| 422 | URL is suspicious and needs confirmation, or is blocked as high-confidence phishing |
+| 422 | URL is suspicious or could not be scanned and needs confirmation, or is blocked as high-confidence phishing |
 
 ### `POST /vault/<entry_id>/reveal`
 Requires authentication. Decrypts and returns the password for an entry owned by the user.
@@ -360,12 +368,12 @@ Requires authentication. Decrypts and returns the password for an entry owned by
 | Status | Meaning |
 |--------|---------|
 | 200 | Returns `{ "password": "<plaintext>" }` |
-| 401 | Missing, invalid or expired token |
-| 409 | Session data key is unavailable or the entry is not owned/found |
+| 401 | Missing, invalid or expired token, or no cached data key |
+| 404 | Entry not found or not owned by the user |
 | 500 | The encrypted password could not be decrypted |
 
 ### `POST /vault/<entry_id>`
-Requires authentication. Updates entry fields and/or re-encrypts a new password.
+Requires authentication. Updates entry fields and/or re-encrypts a new password. A changed `url` is screened as in `POST /vault`, including `"confirm": true`.
 
 Request fields are optional:
 ```json
@@ -382,9 +390,11 @@ Request fields are optional:
 | Status | Meaning |
 |--------|---------|
 | 200 | Returns the updated entry metadata |
-| 400 | Invalid category |
+| 400 | Invalid category, or a blank `title`, `username` or `url` |
+| 401 | Missing, invalid or expired token, or no cached data key when changing the password |
 | 404 | Entry not found or not owned by the user |
-| 409 | Session data key unavailable or URL conflicts with another entry |
+| 409 | URL conflicts with another entry |
+| 422 | New URL needs confirmation or is blocked |
 
 ### `DELETE /vault/<entry_id>`
 Requires authentication. Deletes an entry owned by the user.
@@ -392,8 +402,8 @@ Requires authentication. Deletes an entry owned by the user.
 | Status | Meaning |
 |--------|---------|
 | 204 | Entry deleted |
-| 400 | Entry not found or not owned by the user |
 | 401 | Missing, invalid or expired token |
+| 404 | Entry not found or not owned by the user |
 
 ### Example
 
@@ -498,7 +508,7 @@ python ml/evaluate.py other.csv --exclude-seen --train-data data/urls_combined.c
 
 **audit_logs**
 
-Records password-creation and blocked-URL events.
+Records entry creation, reveal, edit and deletion, and blocked-URL events. Edits list the changed field names, never the password.
 
 | Column | Type | Notes |
 |--------|------|-------|

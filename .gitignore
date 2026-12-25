@@ -9,4 +9,5 @@ node_modules/
 .next/
 tsconfig.tsbuildinfo
 package-lock.json
-data
+backend/data/*
+!backend/data/trusted_domains.txt

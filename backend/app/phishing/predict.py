@@ -1,11 +1,10 @@
 import os
 from pathlib import Path
-from urllib.parse import urlparse
 
 import joblib
 import pandas as pd
 
-from . import _extrct, extract_features, ngram_text, normalize
+from . import _extrct, _safe_parse, extract_features, ngram_text, normalize
 
 BASE = Path(__file__).resolve().parents[2]
 configured_model_path = Path(
@@ -18,6 +17,7 @@ MODEL_PATH = (
 )
 DEFAULT_THRESHOLD = 0.685
 BLOCK_THRESHOLD = 0.9
+MODEL_UNAVAILABLE = "model unavailable"
 _model = _columns = _vec = _lr = _trusted = None
 _threshold = DEFAULT_THRESHOLD
 
@@ -36,9 +36,10 @@ def load():
     _trusted = set(path.read_text().split()) if path.exists() else set()
 
 
-def registered_domains(url: str) -> str:
-    host = (urlparse(normalize(url)).hostname or "").lower()
-    ext = _extrct(host)
+def trusted_domain(url: str) -> str:
+    """Treats shared hosts as suffixes, so evil.github.io is not trusted as github.io."""
+    host = (_safe_parse(normalize(url)).hostname or "").lower()
+    ext = _extrct(host, include_psl_private_domains=True)
     return f"{ext.domain}.{ext.suffix}" if ext.suffix else host
 
 
@@ -52,9 +53,9 @@ def check_url(url: str) -> dict:
         load()
     except FileNotFoundError:
         return {"phishing": False, "probability": 0.0, "level": "allow",
-                "reason": "model unavailable"}
+                "reason": MODEL_UNAVAILABLE}
 
-    if registered_domains(url) in _trusted:
+    if trusted_domain(url) in _trusted:
         return {"phishing": False, "probability": 0.0, "level": "allow",
                 "reason": "trusted domain"}
 

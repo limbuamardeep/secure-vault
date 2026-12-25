@@ -9,7 +9,7 @@ from ..crypto import decrypt, encrypt
 from ..extensions import db
 from ..keycache import current_data_Key
 from ..models import AuditLog, PasswordEntry, PhishingLog
-from ..phishing.predict import check_url
+from ..phishing.predict import MODEL_UNAVAILABLE, check_url
 
 bp = Blueprint("vault", __name__, url_prefix="/vault")
 
@@ -63,11 +63,16 @@ def screen_urls(user_id: int, url: str, confirmed: bool):
             422,
         )
 
-    if result["level"] == "warn" and not confirmed:
+    unscanned = result["reason"] == MODEL_UNAVAILABLE
+    if (result["level"] == "warn" or unscanned) and not confirmed:
         db.session.commit()
         return (
             jsonify(
-                error="This url looks like a suspicious. Send confirm=true to save it anyway",
+                error=(
+                    "This URL could not be scanned for phishing"
+                    if unscanned
+                    else "This URL looks suspicious"
+                ),
                 level="warn",
                 probability=result["probability"],
             ),
@@ -234,10 +239,10 @@ def lookup():
 def reveal(entry_id):
     key = current_data_Key()
     if key is None:
-        return jsonify(error="Session expired, please log in again"), 409
+        return jsonify(error="Session expired, please log in again"), 401
     entry = get_owned_entry(entry_id)
     if entry is None:
-        return jsonify(error="Not found"), 409
+        return jsonify(error="Not found"), 404
     try:
         password = decrypt(key, entry.password_enc).decode()
         db.session.add(
@@ -265,14 +270,35 @@ def edit_entry(entry_id):
     data = request.get_json(silent=True) or {}
     if "category" in data and data["category"] not in CATEGORIES:
         return jsonify(error="Invalid category"), 400
-    for field in ("title", "username", "url", "category", "favorite"):
+    for field in ("title", "username", "url"):
         if field in data:
+            data[field] = str(data[field] or "").strip()
+            if not data[field]:
+                return jsonify(error=f"Missing: {field}"), 400
+    if "url" in data:
+        if data["url"] != entry.url:
+            stop = screen_urls(entry.user_id, data["url"], bool(data.get("confirm")))
+            if stop:
+                return stop
+    changed = []
+    for field in ("title", "username", "url", "category", "favorite"):
+        if field in data and data[field] != getattr(entry, field):
             setattr(entry, field, data[field])
+            changed.append(field)
     if data.get("password"):
         key = current_data_Key()
         if key is None:
-            return jsonify(error="Session expired, please log in again"), 409
+            return jsonify(error="Session expired, please log in again"), 401
         entry.password_enc = encrypt(key, data["password"].encode())
+        changed.append("password")
+    if changed and changed != ["favorite"]:
+        db.session.add(
+            AuditLog(
+                user_id=entry.user_id,
+                action="edit_password",
+                detail=f"id={entry_id} changed={','.join(changed)}",
+            )
+        )
     try:
         db.session.commit()
     except IntegrityError:
@@ -286,7 +312,14 @@ def edit_entry(entry_id):
 def delete_entry(entry_id):
     entry = get_owned_entry(entry_id)
     if entry is None:
-        return jsonify(error="Not found"), 400
+        return jsonify(error="Not found"), 404
+    db.session.add(
+        AuditLog(
+            user_id=entry.user_id,
+            action="delete_password",
+            detail=f"id={entry_id} url={entry.url[:500]}",
+        )
+    )
     db.session.delete(entry)
     db.session.commit()
     return "", 204

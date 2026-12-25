@@ -35,6 +35,7 @@ export async function api<T>(
     ) as ApiError;
     error.status = response.status;
     error.level = payload.level;
+    if (token && response.status === 401) window.dispatchEvent(new CustomEvent("session-expired", { detail: token }));
     throw error;
   }
   if (response.status === 204) return undefined as T;
